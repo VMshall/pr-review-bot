@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PR Review Bot — AI Code Reviewer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' }</script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen font-sans">
+
+  <!-- Header -->
+  <header class="border-b border-gray-800 bg-gray-900/80 backdrop-blur sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-violet-600 flex items-center justify-center">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="font-bold text-white text-lg leading-none">PR Review Bot</h1>
+        <p class="text-xs text-gray-400">AI-Powered Code Reviewer</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-10">
+
+    <div class="mb-10 text-center">
+      <h2 class="text-3xl font-bold text-white mb-3">Instant Code Review</h2>
+      <p class="text-gray-400 max-w-xl mx-auto">Paste a git diff and get severity-ranked issues, security concerns, performance notes, and concrete fix suggestions — instantly.</p>
+    </div>
+
+    <!-- Input -->
+    <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 mb-8">
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-gray-300 mb-2">PR Context <span class="text-gray-500 font-normal">(optional)</span></label>
+        <input id="contextInput" type="text" placeholder="Briefly describe what this PR does..."
+          class="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-violet-500" />
+      </div>
+      <label class="block text-sm font-medium text-gray-300 mb-2">Git Diff</label>
+      <textarea id="diffInput" rows="16"
+        placeholder="Paste your git diff here...&#10;&#10;Example:&#10;diff --git a/src/auth.py b/src/auth.py&#10;index abc123..def456 100644&#10;--- a/src/auth.py&#10;+++ b/src/auth.py&#10;@@ -10,6 +10,8 @@ def login(username, password):&#10;+    query = f&quot;SELECT * FROM users WHERE username='{username}'&quot;&#10;+    ..."
+        class="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-3 text-gray-100 placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-violet-500 resize-y text-xs font-mono"></textarea>
+      <div class="flex items-center justify-between mt-4">
+        <span id="lineCount" class="text-xs text-gray-500">0 lines</span>
+        <button id="reviewBtn" onclick="reviewDiff()"
+          class="px-6 py-2.5 bg-violet-600 hover:bg-violet-500 text-white font-semibold rounded-xl transition-all duration-150 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+          </svg>
+          Review Code
+        </button>
+      </div>
+    </div>
+
+    <!-- Loading -->
+    <div id="loadingState" class="hidden text-center py-16">
+      <div class="inline-flex items-center gap-3 text-violet-400">
+        <svg class="animate-spin w-6 h-6" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+        </svg>
+        <span class="text-lg font-medium">Reviewing diff...</span>
+      </div>
+      <p class="text-gray-500 text-sm mt-2">Claude is reading your code carefully</p>
+    </div>
+
+    <!-- Error -->
+    <div id="errorState" class="hidden bg-red-950/50 border border-red-800 rounded-2xl p-6 mb-8">
+      <p class="text-red-400 font-medium mb-1">Review Failed</p>
+      <p id="errorMsg" class="text-red-300 text-sm"></p>
+    </div>
+
+    <!-- Results -->
+    <div id="results" class="hidden space-y-6">
+
+      <!-- Verdict Banner -->
+      <div id="verdictBanner" class="rounded-2xl p-5 border">
+        <div class="flex flex-wrap items-start gap-4">
+          <div id="verdictIcon" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-xl"></div>
+          <div class="flex-1">
+            <div class="flex flex-wrap items-center gap-3 mb-1">
+              <h3 id="verdictLabel" class="font-bold text-white"></h3>
+              <div id="fileBadges" class="flex flex-wrap gap-1.5"></div>
+            </div>
+            <p id="summaryText" class="text-gray-300 text-sm leading-relaxed"></p>
+            <div id="truncatedWarning" class="hidden mt-2 text-xs text-yellow-400">⚠ Diff was truncated due to length — review covers the visible portion.</div>
+          </div>
+          <div class="flex gap-4 shrink-0">
+            <div class="text-center">
+              <p id="issueCount" class="text-2xl font-bold text-white"></p>
+              <p class="text-xs text-gray-500">issues</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Issue Stats -->
+      <div id="severityBar" class="grid grid-cols-4 gap-3"></div>
+
+      <!-- Issues by File -->
+      <div>
+        <h3 class="text-sm font-medium text-gray-400 uppercase tracking-wide mb-4">Issues — Ranked by Severity</h3>
+        <div id="issueList" class="space-y-3"></div>
+        <p id="noIssues" class="hidden text-center text-gray-500 text-sm italic py-8">No issues found — looks good!</p>
+      </div>
+
+      <!-- 3-col supplemental -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+        <!-- Security -->
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl p-5">
+          <h4 class="text-sm font-semibold text-red-400 mb-3 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+            Security
+          </h4>
+          <ul id="securityList" class="space-y-2"></ul>
+          <p id="noSecurity" class="hidden text-gray-500 text-xs italic">No security concerns.</p>
+        </div>
+
+        <!-- Performance -->
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl p-5">
+          <h4 class="text-sm font-semibold text-yellow-400 mb-3 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            Performance
+          </h4>
+          <ul id="perfList" class="space-y-2"></ul>
+          <p id="noPerf" class="hidden text-gray-500 text-xs italic">No performance concerns.</p>
+        </div>
+
+        <!-- Positives + Tests -->
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl p-5">
+          <h4 class="text-sm font-semibold text-green-400 mb-3 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Positives
+          </h4>
+          <ul id="positiveList" class="space-y-2 mb-4"></ul>
+          <p id="noPositives" class="hidden text-gray-500 text-xs italic">No specific positives noted.</p>
+          <div id="testNote" class="border-t border-gray-800 pt-3 mt-3">
+            <p class="text-xs text-gray-500 mb-1">Test Coverage</p>
+            <p id="testNoteText" class="text-xs text-gray-300"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const diffInput = document.getElementById('diffInput');
+    const lineCount = document.getElementById('lineCount');
+    diffInput.addEventListener('input', () => {
+      const lines = diffInput.value.split('\n').length;
+      lineCount.textContent = `${lines.toLocaleString()} lines`;
+    });
+
+    function showElement(id) { document.getElementById(id).classList.remove('hidden'); }
+    function hideElement(id) { document.getElementById(id).classList.add('hidden'); }
+    function escapeHtml(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+
+    const SEV = {
+      critical: { bg: 'bg-red-950/60', border: 'border-red-700', text: 'text-red-300', badge: 'bg-red-800 text-red-200', label: 'Critical' },
+      high:     { bg: 'bg-orange-950/60', border: 'border-orange-700', text: 'text-orange-300', badge: 'bg-orange-800 text-orange-200', label: 'High' },
+      medium:   { bg: 'bg-yellow-950/60', border: 'border-yellow-800', text: 'text-yellow-300', badge: 'bg-yellow-800 text-yellow-200', label: 'Medium' },
+      low:      { bg: 'bg-gray-900', border: 'border-gray-700', text: 'text-gray-300', badge: 'bg-gray-700 text-gray-300', label: 'Low' },
+    };
+
+    const VERDICT = {
+      approve:                  { bg: 'bg-green-950/30 border-green-800', icon: '✅', label: 'Approved' },
+      approve_with_suggestions: { bg: 'bg-blue-950/30 border-blue-800', icon: '💡', label: 'Approve with Suggestions' },
+      request_changes:          { bg: 'bg-orange-950/30 border-orange-800', icon: '🔄', label: 'Changes Requested' },
+      block:                    { bg: 'bg-red-950/30 border-red-800', icon: '🚫', label: 'Blocked' },
+    };
+
+    const CAT_COLORS = {
+      security: 'bg-red-900/40 text-red-400',
+      performance: 'bg-yellow-900/40 text-yellow-400',
+      correctness: 'bg-orange-900/40 text-orange-400',
+      maintainability: 'bg-blue-900/40 text-blue-400',
+      style: 'bg-gray-800 text-gray-400',
+    };
+
+    function makeSmallListItem(text, color) {
+      const li = document.createElement('li');
+      li.className = `flex items-start gap-1.5 text-xs text-gray-300`;
+      li.innerHTML = `<span class="mt-1 w-1 h-1 rounded-full ${color} shrink-0"></span><span>${escapeHtml(text)}</span>`;
+      return li;
+    }
+
+    async function reviewDiff() {
+      const diff = diffInput.value.trim();
+      const context = document.getElementById('contextInput').value.trim();
+      if (!diff) { alert('Please paste a git diff.'); return; }
+
+      const btn = document.getElementById('reviewBtn');
+      btn.disabled = true;
+      hideElement('results');
+      hideElement('errorState');
+      showElement('loadingState');
+
+      try {
+        const res = await fetch('/api/review', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ diff, context })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Review failed');
+
+        hideElement('loadingState');
+
+        // Verdict
+        const v = VERDICT[data.overall_verdict] || VERDICT.approve_with_suggestions;
+        const banner = document.getElementById('verdictBanner');
+        banner.className = `rounded-2xl p-5 border ${v.bg}`;
+        document.getElementById('verdictIcon').textContent = v.icon;
+        document.getElementById('verdictLabel').textContent = v.label;
+        document.getElementById('summaryText').textContent = data.summary;
+        document.getElementById('issueCount').textContent = data.issues.length;
+        if (data.diff_truncated) showElement('truncatedWarning');
+
+        // File badges
+        const fileBadges = document.getElementById('fileBadges');
+        fileBadges.innerHTML = '';
+        data.changed_files.slice(0, 5).forEach(f => {
+          const span = document.createElement('span');
+          span.className = 'text-xs bg-gray-800 text-gray-400 px-2 py-0.5 rounded font-mono';
+          span.textContent = f.split('/').pop();
+          fileBadges.appendChild(span);
+        });
+        if (data.changed_files.length > 5) {
+          const span = document.createElement('span');
+          span.className = 'text-xs text-gray-500';
+          span.textContent = `+${data.changed_files.length - 5} more`;
+          fileBadges.appendChild(span);
+        }
+
+        // Severity stats bar
+        const sevBar = document.getElementById('severityBar');
+        sevBar.innerHTML = '';
+        ['critical','high','medium','low'].forEach(sev => {
+          const count = data.issues.filter(i => i.severity === sev).length;
+          const s = SEV[sev];
+          const div = document.createElement('div');
+          div.className = `bg-gray-900 border ${s.border} rounded-xl p-3 text-center`;
+          div.innerHTML = `<p class="text-2xl font-bold ${s.text}">${count}</p><p class="text-xs text-gray-500 mt-0.5">${s.label}</p>`;
+          sevBar.appendChild(div);
+        });
+
+        // Issues
+        const issueList = document.getElementById('issueList');
+        issueList.innerHTML = '';
+        if (data.issues.length === 0) {
+          showElement('noIssues');
+        } else {
+          hideElement('noIssues');
+          data.issues.forEach(issue => {
+            const s = SEV[issue.severity] || SEV.low;
+            const catColor = CAT_COLORS[issue.category] || CAT_COLORS.style;
+            const div = document.createElement('div');
+            div.className = `${s.bg} border ${s.border} rounded-2xl p-5`;
+            div.innerHTML = `
+              <div class="flex flex-wrap items-center gap-2 mb-2">
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full ${s.badge}">${s.label}</span>
+                <span class="text-xs px-2 py-0.5 rounded-full ${catColor} capitalize">${issue.category}</span>
+                <span class="text-xs font-mono text-gray-500">${escapeHtml(issue.file)} · ${escapeHtml(issue.line_hint)}</span>
+              </div>
+              <h4 class="font-semibold text-white mb-1">${escapeHtml(issue.title)}</h4>
+              <p class="text-sm ${s.text} mb-3 leading-relaxed">${escapeHtml(issue.description)}</p>
+              <div class="bg-gray-950/60 border border-gray-800 rounded-xl p-3">
+                <p class="text-xs text-gray-500 mb-1 font-medium">Suggested Fix</p>
+                <p class="text-xs text-gray-300 font-mono leading-relaxed whitespace-pre-wrap">${escapeHtml(issue.suggested_fix)}</p>
+              </div>`;
+            issueList.appendChild(div);
+          });
+        }
+
+        // Security
+        const secList = document.getElementById('securityList');
+        secList.innerHTML = '';
+        if (data.security_concerns.length === 0) { showElement('noSecurity'); }
+        else { hideElement('noSecurity'); data.security_concerns.forEach(s => secList.appendChild(makeSmallListItem(s, 'bg-red-400'))); }
+
+        // Performance
+        const perfList = document.getElementById('perfList');
+        perfList.innerHTML = '';
+        if (data.performance_notes.length === 0) { showElement('noPerf'); }
+        else { hideElement('noPerf'); data.performance_notes.forEach(p => perfList.appendChild(makeSmallListItem(p, 'bg-yellow-400'))); }
+
+        // Positives
+        const posList = document.getElementById('positiveList');
+        posList.innerHTML = '';
+        if (data.positive_observations.length === 0) { showElement('noPositives'); }
+        else { hideElement('noPositives'); data.positive_observations.forEach(p => posList.appendChild(makeSmallListItem(p, 'bg-green-400'))); }
+
+        document.getElementById('testNoteText').textContent = data.test_coverage_note || 'No test coverage information available.';
+
+        showElement('results');
+      } catch (err) {
+        hideElement('loadingState');
+        document.getElementById('errorMsg').textContent = err.message;
+        showElement('errorState');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
